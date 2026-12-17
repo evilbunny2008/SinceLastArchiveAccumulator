@@ -51,6 +51,7 @@ class SinceLastArchiveAccumulatorService(weewx.engine.StdService):
         self.wind_max_units = None
         self.wind_maxtime = None
         self.wind_maxdir = None
+        self.wind_column_warned = False
 
         # Kept beside weewx.conf, eg /etc/weewx/SinceLastArchiveAccumulator.json
         config_dir = os.path.dirname(config_dict.get("config_path", "/etc/weewx/weewx.conf"))
@@ -187,6 +188,14 @@ class SinceLastArchiveAccumulatorService(weewx.engine.StdService):
                 self.wind_max = weewx.units.convertStd(vt, units).value
                 self.wind_max_units = units
                 self.wind_maxtime = when.value
+        except (weewx.UnknownAggregation, weewx.UnknownType):
+            # windSpeed10 isn't a column in the database, eg it's not in the wview_extended schema.
+            # Say so once, not every day: after a restart today's max only counts from then on.
+            if not self.wind_column_warned:
+                self.wind_column_warned = True
+                log.info("windSpeed10 isn't in the database, so after a restart today's sustained wind max only "
+                         "counts from then on. To keep it across restarts add the column with: "
+                         "weectl database add-column windSpeed10")
         except Exception as exception:
             log.error(f"Unable to read today's sustained wind max from the database: {exception}")
 
