@@ -4,7 +4,7 @@ import configobj
 
 from weecfg.extension import ExtensionInstaller
 
-VERSION = "0.0.4"
+VERSION = "0.0.5"
 
 def loader():
     """ Load and return the extension installer. """

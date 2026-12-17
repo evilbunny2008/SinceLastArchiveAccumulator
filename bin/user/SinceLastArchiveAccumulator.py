@@ -38,7 +38,6 @@ class SinceLastArchiveAccumulatorService(weewx.engine.StdService):
         self.rain = 0
         self.ET = 0
         self.values_loop = {}
-        self.values_archive = {}
 
         # Rolling 10 minute window of wind vectors (dateTime, x, y), plus their running sums
         self.wind_window = deque()
@@ -66,8 +65,9 @@ class SinceLastArchiveAccumulatorService(weewx.engine.StdService):
 
       self.add_wind_max(event.record)
 
-      self.values_archive.update(event.record)
-      event.record = self.values_archive
+      # Archive records aren't merged with earlier ones, unlike loop packets. A merged record
+      # still holds the last record's values, eg windSpeed10, so StdArchive's record augmentation,
+      # which only adds fields a hardware record is missing, would never update them.
 
       #log.info(f"New archive record! {event.record}")
 
