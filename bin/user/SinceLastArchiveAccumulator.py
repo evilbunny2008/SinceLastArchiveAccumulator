@@ -42,6 +42,10 @@ class SinceLastArchiveAccumulatorService(weewx.engine.StdService):
         # Rolling 10 minute window of wind vectors (dateTime, x, y), plus their running sums
         self.wind_window = deque()
         self.wind_x = 0.0
+        # Rolling 10 minute window of wind speeds (dateTime, speed), for drivers that don't supply windSpeed10
+        self.speed_window = deque()
+        self.speed_sum = 0.0
+        self.speed_units = None
         self.wind_y = 0.0
 
         # Today's sustained wind max, in the unit system given by wind_max_units
@@ -128,6 +132,11 @@ class SinceLastArchiveAccumulatorService(weewx.engine.StdService):
         if self.wind_day != day:
             self.load_wind_max(day, units)
 
+        # Some drivers, eg SDR, don't supply windSpeed10, so work it out like a Vantage does,
+        # as the average wind speed over the last 10 minutes
+        if "windSpeed10" not in packet:
+            self.average_speed(packet, ts, units)
+
         speed10 = packet.get("windSpeed10")
         if speed10 is None:
             return
@@ -142,6 +151,28 @@ class SinceLastArchiveAccumulatorService(weewx.engine.StdService):
             self.wind_maxtime = ts
             self.wind_maxdir = self.wind_direction()
             self.save_wind_max()
+
+    def average_speed(self, packet, ts, units):
+        """ Add windSpeed10, the average windSpeed over the last 10 minutes, to the packet """
+
+        if self.speed_units != units:
+            self.speed_window.clear()
+            self.speed_sum = 0.0
+            self.speed_units = units
+
+        speed = packet.get("windSpeed")
+        if speed is not None:
+            self.speed_window.append((ts, speed))
+            self.speed_sum += speed
+
+        while self.speed_window and self.speed_window[0][0] <= ts - WIND_WINDOW:
+            self.speed_sum -= self.speed_window.popleft()[1]
+
+        if not self.speed_window:
+            self.speed_sum = 0.0
+            return
+
+        packet["windSpeed10"] = max(0.0, self.speed_sum / len(self.speed_window))
 
     def wind_direction(self):
         """ The vector average direction over the rolling window, or None when calm """
